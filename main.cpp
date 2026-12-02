@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <cctype>
 #include <cstdio>
+#include <string>
 
 #include <SDL2/SDL.h>
 
@@ -26,6 +27,11 @@
 #define  TLE_PLACEHOLDER          "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 
 using namespace nlohmann;
+
+#define DEBUG      1
+#define RELEASE    0
+
+#define MODE        DEBUG        
 
 bool is_running  = true;
 std::FILE* erroroutput = fopen("D:/ProgrammingProjects/Satellite_Tracker/error.txt", "w");
@@ -116,6 +122,7 @@ size_t RequestManager::write_cb(char *ptr, size_t size, size_t nmemb, void *user
     return total_size;
 }
 
+
 void RequestManager::getDataFromURL(std::string sid)
 {
     try{
@@ -143,6 +150,7 @@ void RequestManager::getDataFromURL(std::string sid)
         std::cout << "beginning curl return " << std::endl;
         //this->curl_return = json::parse(body); 
         this->str_curl_return = body;
+        std::cout << body << std::endl;
         std::cout << str_curl_return << std::endl;
 
         if(curl_return.contains("error")) printf("Error: %s\n",curl_return.at("error"));
@@ -225,6 +233,9 @@ struct Entry
 
 Entry::Entry(json j, int i)
 {
+    try
+    {
+
     if(j.contains("info"))
     {
         satellite_name = j.at("info").at("satname").get<std::string>();
@@ -250,6 +261,13 @@ Entry::Entry(json j, int i)
             tle.mean_motion  = std::stod(y.substr(52, 11));
         }
     }
+
+    }
+    catch(...)
+    {
+        std::cerr << "JSON error occurred" << std::endl;
+    }
+
 }
 
 double Entry::parse_tle_exp(std::string s)
@@ -322,7 +340,7 @@ void SatelliteDictionary::populate_entry(Entry * entry)
     std::string s = entry->tle.tle;
     if(s.empty())
     {
-        std::cout << "Object " << entry->satellite_name << " - ID - " << entry->satellite_id << "has no current TLE data." << std::endl;
+        std::cout << "Object " << entry->satellite_name << " - ID - " << entry->satellite_id << " has no current TLE data." << std::endl;
         return;
     }
 
@@ -369,6 +387,7 @@ bool SatelliteDictionary::createEntry(std::string id)
         printf("Error: Request Manager uninstantiated:\n");
         return false;
     }
+
     request_manager->getDataFromURL(id);
     int cur_id = satellite_dictionary.size() + 1;
 
@@ -381,12 +400,12 @@ try{
     auto [iterator, success] = satellite_dictionary.emplace(cur_id, new_entry);
     if(!success)
     {
-        printf("Failure to add Entry %s at position %d\n",id, cur_id);
+        printf("Failure to add Entry %s at position %d\n",id.c_str(), cur_id);
         return false;
     }else
     {
         populate_entry(&new_entry);
-        printf("New Entry %s added at position %d\n",id, cur_id);
+        printf("New Entry %s added at position %d\n",id.c_str(), cur_id);
         readEntry(cur_id);
         return true;
     }
@@ -486,11 +505,12 @@ void SatTracker::selectSatellite()
 SatTracker * s_tron              = new SatTracker();
 
 //float radius, unsigned int rings, unsigned int sectors
+
 #define CMD_ENTER_ID            1
-#define CMD_VIEW_DICT           2
-#define CMD_VIEW_ENTRY          3
-#define CMD_CLOSE_PROGRAM       4
-#define CMD_VIEW_EARTH          5
+#define CMD_VIEW_ENTRY          2
+#define CMD_VIEW_DICT           3
+#define CMD_VIEW_EARTH          4
+#define CMD_CLOSE_PROGRAM       5
 
 void display()
 {
@@ -522,6 +542,220 @@ void display()
     }
 }
 
+void displayCommands()
+{
+    std::cout << "* - - - - - - - - - - - - - - - - - - - - *" << std::endl;
+    std::cout << "* ENTER SATELLITE ID                  1   *" << std::endl;
+    std::cout << "* VIEW ENTRY FROM CATALOG             2   *" << std::endl;
+    std::cout << "* VIEW SATELLITE DICTIONARY           3   *" << std::endl;
+    std::cout << "* VIEW EARTH                          4   *" << std::endl;
+    std::cout << "* CLOSE PROGRAM                       5   *" << std::endl;
+    std::cout << "* - - - - - - - - - - - - - - - - - - - - *" << std::endl;
+}
+
+void displayTestSequence()
+{
+ SDL_Event e;
+    while (SDL_PollEvent(&e)) 
+    {
+                    SDL_Window* window = SDL_CreateWindow(
+                    "Placeholder", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                    WINDOW_HEIGHT, WINDOW_WIDTH, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);  
+                        
+                    SDL_GLContext ctx = SDL_GL_CreateContext(window);
+                    if (!ctx) { /* handle error */ return ; }
+    
+                    if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
+                    std::fprintf(stderr, "Failed to load OpenGL functions\n");
+                        return;
+                    }
+                    std::printf("GL version: %s\n", glGetString(GL_VERSION));
+                    try{
+                    glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
+                    glColor3f(1.0f, 0.0f, 0.0f);   // solid red
+
+                    printf("Beginning sphere generation:\n");
+                    PlanetGenerator * earth          = new PlanetGenerator(1, 12, 24); // tweak to find the best looking sphere
+                    earth->outputAsText();
+                    display();
+
+                    earth->draw(0, 0, -5);
+                    SDL_GL_SwapWindow(window);
+                }
+                catch(const std::exception& e)
+            {
+                std::fputs(e.what(), erroroutput);
+                std::fflush(erroroutput);
+                std::fprintf(stderr, "%s\n", e.what());
+            }
+            catch(...)
+            {
+            std::fputs(SDL_GetError(), erroroutput);
+            std::fflush(erroroutput);
+            std::fprintf(stderr, "SDL Other Error: %s\n", SDL_GetError());
+            }
+
+        SDL_GL_SetSwapInterval(1);
+        glEnable(GL_DEPTH_TEST);
+        
+    if(e.key.keysym.sym == SDLK_ESCAPE)
+    {
+        std::fclose(erroroutput);
+        SDL_GL_DeleteContext(ctx);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+    }
+} 
+}
+
+int main(int argc, char* argv[] )
+{
+    if(!erroroutput)
+    {
+        std:perror("Failed to open file:\n");
+        return 1;
+    }else{
+        std::fputs("File write sucessful", erroroutput);
+        std::fflush(erroroutput);
+    }
+    if(SDL_Init(SDL_INIT_VIDEO) != 0)
+    {
+        std::fputs("SDL_Init failed", erroroutput);
+        std::fflush(erroroutput);
+        std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+        return 1;        
+    }
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+
+    bool running        = true;
+    bool window_running = false;
+    std::string input = "";
+    int cmd;
+    int entry;
+
+    while(running)
+    {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) 
+        {
+            if (e.type == SDL_QUIT) running = false;
+        }
+
+            restart_loop:
+            displayCommands();
+            std::cout << "Awaiting Command..." << std::endl;
+            std::cin >> cmd;
+            switch (cmd)
+            {
+                case CMD_ENTER_ID:    
+                    std::cout << "Enter NORAD satellite ID: " << std::endl;
+                    std::cin >> entry;
+                    std::cout << "Entered " << entry << std::endl;
+
+                    input = std::to_string(entry);
+                    for(auto x: input)
+                    {
+                        if(!std::isdigit(x))
+                        {
+                            std::cout << "Invalid ID" << std::endl;
+                            input = "";
+                            break;
+                        }
+                    }
+                    if(input.size() < SAT_ID_LENGTH)
+                    {
+                        while(input.size() < SAT_ID_LENGTH) input.insert(0, 1, '0');
+                    }
+                    d_tron->createEntry(input);      
+                    break;
+                case CMD_VIEW_ENTRY:  
+                    std::cout << "Enter NORAD satellite ID: " << std::endl;
+                    std::cin >> input;
+                    d_tron->readEntry(entry);      
+                    break;                
+                case CMD_VIEW_DICT:     
+                    d_tron->viewAllEntries();
+                    break;
+                case CMD_VIEW_EARTH:    
+                    window_running = true;
+                    while(window_running)
+                    {
+                            SDL_Window* window = SDL_CreateWindow(
+                            "Placeholder", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                            WINDOW_HEIGHT, WINDOW_WIDTH, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);  
+                        
+                            SDL_GLContext ctx = SDL_GL_CreateContext(window);
+                            if (!ctx) { /* handle error */ return 1; }
+
+                    
+                            if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
+                            std::fprintf(stderr, "Failed to load OpenGL functions\n");
+                            return 1;
+                        }
+                        std::printf("GL version: %s\n", glGetString(GL_VERSION));
+                        try{
+                            glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
+                            glColor3f(1.0f, 0.0f, 0.0f);   // solid red
+
+                            if (!window) { /* handle error */ return 1; }
+                            printf("Beginning sphere generation:\n");
+                            PlanetGenerator * earth          = new PlanetGenerator(1, 12, 24); // tweak to find the best looking sphere
+                            earth->outputAsText();
+                            display();
+
+                            earth->draw(0, 0, -5);
+                            SDL_GL_SwapWindow(window);
+                        }
+                        catch(const std::exception& e)
+                        {
+                            std::fputs(e.what(), erroroutput);
+                            std::fflush(erroroutput);
+                            std::fprintf(stderr, "%s\n", e.what());
+                        }
+                        catch(...)
+                        {
+                            std::fputs(SDL_GetError(), erroroutput);
+                            std::fflush(erroroutput);
+                            std::fprintf(stderr, "SDL Other Error: %s\n", SDL_GetError());
+                        }
+
+                        while (SDL_PollEvent(&e))
+                        {
+                            if (e.key.keysym.sym == SDLK_ESCAPE) 
+                            {
+                                window_running = false;
+                                std::fclose(erroroutput);
+                                SDL_GL_DeleteContext(ctx);
+                                SDL_DestroyWindow(window);
+                                SDL_Quit();
+                            }
+
+                            SDL_GL_SetSwapInterval(1);
+                            glEnable(GL_DEPTH_TEST);
+                        }                        
+                    }
+
+                    goto restart_loop;
+                    break;
+                case CMD_CLOSE_PROGRAM:
+                    std::cout << "Closing program" << std::endl;     
+                    running = false;
+                    break;
+                default:
+                    std::cout << "Invalid Command " << cmd << " Entered" << std::endl;
+                    goto restart_loop;
+                    break;
+            }                 // closes switch
+    } 
+return 0;                    
+}
+
+#if 0
 int main(int argc, char* argv[])
 {
     if (!erroroutput) {
@@ -545,52 +779,66 @@ int main(int argc, char* argv[])
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-    SDL_Window* window = SDL_CreateWindow(
-        "Placeholder", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        WINDOW_HEIGHT, WINDOW_WIDTH, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);  
-        
-    SDL_GLContext ctx = SDL_GL_CreateContext(window);
-    if (!ctx) { /* handle error */ return 1; }
 
-    // 5. Load OpenGL function pointers (must come AFTER the context exists)
-    if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
-        std::fprintf(stderr, "Failed to load OpenGL functions\n");
-        return 1;
-    }
-    std::printf("GL version: %s\n", glGetString(GL_VERSION));
-
-    try{
-        glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
-        glColor3f(1.0f, 0.0f, 0.0f);   // solid red
-
-        if (!window) { /* handle error */ return 1; }
-        printf("Beginning sphere generation:\n");
-        PlanetGenerator * earth          = new PlanetGenerator(1, 12, 24); // tweak to find the best looking sphere
-        earth->outputAsText();
-        display();
-
-        earth->draw(0, 0, -5);
-        SDL_GL_SwapWindow(window);
-    }catch(const std::exception& e)
-    {
-        std::fputs(e.what(), erroroutput);
-        std::fflush(erroroutput);
-        std::fprintf(stderr, "%s\n", e.what());
-    }
-    catch(...)
-    {
-        std::fputs(SDL_GetError(), erroroutput);
-        std::fflush(erroroutput);
-        std::fprintf(stderr, "SDL Other Error: %s\n", SDL_GetError());
-    }
-
-    SDL_GL_SetSwapInterval(1);
-    glEnable(GL_DEPTH_TEST);
-
-    bool running = true;
+    bool running        = true;
+    bool window_running = false;
     std::string input = "";
     int cmd;
     int entry;
+#if (MODE == DEBUG)
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) 
+    {
+                    SDL_Window* window = SDL_CreateWindow(
+                    "Placeholder", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                    WINDOW_HEIGHT, WINDOW_WIDTH, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);  
+                        
+                    SDL_GLContext ctx = SDL_GL_CreateContext(window);
+                    if (!ctx) { /* handle error */ return 1; }
+    
+                    if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
+                    std::fprintf(stderr, "Failed to load OpenGL functions\n");
+                    return 1;
+                    }
+                    std::printf("GL version: %s\n", glGetString(GL_VERSION));
+                    try{
+                    glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
+                    glColor3f(1.0f, 0.0f, 0.0f);   // solid red
+
+                    if (!window) { /* handle error */ return 1; }
+                    printf("Beginning sphere generation:\n");
+                    PlanetGenerator * earth          = new PlanetGenerator(1, 12, 24); // tweak to find the best looking sphere
+                    earth->outputAsText();
+                    display();
+
+                    earth->draw(0, 0, -5);
+                    SDL_GL_SwapWindow(window);
+                }
+                catch(const std::exception& e)
+            {
+                std::fputs(e.what(), erroroutput);
+                std::fflush(erroroutput);
+                std::fprintf(stderr, "%s\n", e.what());
+            }
+            catch(...)
+            {
+            std::fputs(SDL_GetError(), erroroutput);
+            std::fflush(erroroutput);
+            std::fprintf(stderr, "SDL Other Error: %s\n", SDL_GetError());
+            }
+
+        SDL_GL_SetSwapInterval(1);
+        glEnable(GL_DEPTH_TEST);
+        
+    if(e.key.keysym.sym == SDLK_ESCAPE)
+    {
+        std::fclose(erroroutput);
+        SDL_GL_DeleteContext(ctx);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+    }
+}
+#elif (MODE == RELEASE)
     while(running)
     {
         SDL_Event e;
@@ -600,6 +848,7 @@ int main(int argc, char* argv[])
         }
 
             restart_loop:
+            displayCommands();
             std::cout << "Awaiting Command..." << std::endl;
             std::cin >> cmd;
             switch (cmd)
@@ -635,21 +884,73 @@ int main(int argc, char* argv[])
                     std::cout << "Closing program" << std::endl;     
                     running = false;
                     break;
-                case CMD_VIEW_EARTH:     
-                    std::cout << "Under construction!" << std::endl;
+                case CMD_VIEW_EARTH:    
+                    window_running = true;
+                    while(window_running)
+                    {
+                            SDL_Window* window = SDL_CreateWindow(
+                            "Placeholder", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                            WINDOW_HEIGHT, WINDOW_WIDTH, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);  
+                        
+                            SDL_GLContext ctx = SDL_GL_CreateContext(window);
+                            if (!ctx) { /* handle error */ return 1; }
+
+                    
+                            if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
+                            std::fprintf(stderr, "Failed to load OpenGL functions\n");
+                            return 1;
+                        }
+                         std::printf("GL version: %s\n", glGetString(GL_VERSION));
+                        while (SDL_PollEvent(&e))
+                        {
+                            if (e.key.keysym.sym == SDLK_ESCAPE) 
+                            {
+                                window_running = false;
+                                std::fclose(erroroutput);
+                                SDL_GL_DeleteContext(ctx);
+                                SDL_DestroyWindow(window);
+                                SDL_Quit();
+                            }
+                            try{
+                                glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
+                                glColor3f(1.0f, 0.0f, 0.0f);   // solid red
+
+                                if (!window) { /* handle error */ return 1; }
+                                printf("Beginning sphere generation:\n");
+                                PlanetGenerator * earth          = new PlanetGenerator(1, 12, 24); // tweak to find the best looking sphere
+                                earth->outputAsText();
+                                display();
+
+                                earth->draw(0, 0, -5);
+                                SDL_GL_SwapWindow(window);
+                            }
+                            catch(const std::exception& e)
+                            {
+                                std::fputs(e.what(), erroroutput);
+                                std::fflush(erroroutput);
+                                std::fprintf(stderr, "%s\n", e.what());
+                            }
+                            catch(...)
+                            {
+                                std::fputs(SDL_GetError(), erroroutput);
+                                std::fflush(erroroutput);
+                                std::fprintf(stderr, "SDL Other Error: %s\n", SDL_GetError());
+                            }
+
+                            SDL_GL_SetSwapInterval(1);
+                            glEnable(GL_DEPTH_TEST);
+                        }                        
+                    }
+
                     goto restart_loop;
                     break;
                 default:
-                    std::cout << "Invalid Command Entered" << std::endl;
+                    std::cout << "Invalid Command " << cmd << " Entered" << std::endl;
                     goto restart_loop;
                     break;
-            }
-    }
-    std::cout << "DEBUG TEST END" << std::endl;
-
-    std::fclose(erroroutput);
-    SDL_GL_DeleteContext(ctx);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
+            }                 // closes switch
+    }                         // closes while(running)
+#endif
     return 0;
-}
+}                        
+#endif

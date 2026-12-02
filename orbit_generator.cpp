@@ -10,7 +10,7 @@
 
 OrbitGenerator::OrbitGenerator()
 {
-
+    
 }
 
 OrbitGenerator::drawEllipse(float cx, float cy, float rx, float ry, int num_segments)
